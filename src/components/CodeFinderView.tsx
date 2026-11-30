@@ -24,7 +24,9 @@ import {
   decodeIrPattern,
   formatFrequency,
   hexToIrPattern,
+  parseFlipperIrFile,
   playTactileClick,
+  SAMPLE_FLIPPER_IR_FILE,
   SAMPLE_PRONTO_SAMSUNG_POWER,
   triggerHaptic,
 } from '../engine/irEngine';
@@ -36,6 +38,7 @@ interface CodeFinderViewProps {
   onEmitSignal: (ev: TransmissionEvent) => void;
   onExcludeCode: (entry: Omit<ExcludedIrCode, 'id' | 'excludedAt'>) => void;
   onOpenRcDatabase: () => void;
+  onImportFlipperText: (content: string, remoteName: string, room: string) => void;
   onBindSignalToRemote: (params: {
     remoteId: string;
     targetButtonId: string | 'NEW';
@@ -47,7 +50,7 @@ interface CodeFinderViewProps {
   }) => void;
 }
 
-type FinderSubMode = 'search' | 'scanner' | 'pronto';
+type FinderSubMode = 'search' | 'scanner' | 'pronto' | 'flipper';
 
 const HARDWARE_BURSTS: {
   label: string;
@@ -56,9 +59,9 @@ const HARDWARE_BURSTS: {
   hex: string;
 }[] = [
   { label: 'Strong STB Power (00FF807F)', protocol: 'NEC', carrierHz: 38000, hex: '00FF807F' },
+  { label: 'Samsung32 TV Power (E0E040BF)', protocol: 'SAMSUNG32', carrierHz: 37900, hex: 'E0E040BF' },
   { label: 'Sony TV Power (A90)', protocol: 'SONY', carrierHz: 40000, hex: 'A90' },
   { label: 'LG WebOS Mute (20DF906F)', protocol: 'NEC', carrierHz: 38000, hex: '20DF906F' },
-  { label: 'Samsung Vol+ (E0E0E01F)', protocol: 'NEC', carrierHz: 38000, hex: 'E0E0E01F' },
   { label: 'Denon RC5 Power (0C0C)', protocol: 'RC5', carrierHz: 36000, hex: '0C0C' },
 ];
 
@@ -75,11 +78,12 @@ export function CodeFinderView({
   onEmitSignal,
   onExcludeCode,
   onOpenRcDatabase,
+  onImportFlipperText,
   onBindSignalToRemote,
 }: CodeFinderViewProps) {
   const [subMode, setSubMode] = useState<FinderSubMode>('search');
 
-  // IrCode Finder Search Mode (Screenshot 5)
+  // IrCode Finder Search Mode
   const [addressByte, setAddressByte] = useState(0); // 0 -> 00FF
   const [commandByte, setCommandByte] = useState(128); // 128 -> 807F (Strong Power!)
   const [autoRunning, setAutoRunning] = useState(false);
@@ -103,6 +107,12 @@ export function CodeFinderView({
   const [manualProto, setManualProto] = useState<Exclude<IrProtocol, 'WIFI_CMD'>>('NEC');
   const [manualCarrierHz, setManualCarrierHz] = useState(38000);
   const [manualInput, setManualInput] = useState('00FF807F');
+
+  // Flipper-IRDB (.ir) Importer Mode
+  const [flipperName, setFlipperName] = useState('Samsung QLED (Flipper-IRDB)');
+  const [flipperRoom, setFlipperRoom] = useState('Living Room');
+  const [flipperText, setFlipperText] = useState(SAMPLE_FLIPPER_IR_FILE);
+  const flipperFileRef = useRef<HTMLInputElement | null>(null);
 
   const autoTimerRef = useRef<number | null>(null);
 
@@ -128,6 +138,11 @@ export function CodeFinderView({
   const manualSignal = useMemo(
     () => hexToIrPattern(manualProto, manualInput, manualCarrierHz),
     [manualProto, manualInput, manualCarrierHz]
+  );
+
+  const flipperPreview = useMemo(
+    () => parseFlipperIrFile(flipperText, flipperName),
+    [flipperText, flipperName]
   );
 
   const fireSearchCode = (addr: number, cmd: number) => {
@@ -276,6 +291,17 @@ export function CodeFinderView({
             }`}
           >
             Hex / Pronto
+          </button>
+          <button
+            type="button"
+            onClick={() => setSubMode('flipper')}
+            className={`px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition-colors ${
+              subMode === 'flipper'
+                ? 'bg-[#1E2025] text-[#FF9F1C]'
+                : 'text-[#8C92A0] hover:text-[#E6E8EC]'
+            }`}
+          >
+            Flipper .ir
           </button>
         </div>
       </div>
@@ -589,18 +615,26 @@ export function CodeFinderView({
                   } else if (p === 'RC5' || p === 'RC6') {
                     setManualCarrierHz(36000);
                     if (manualInput.length > 4) setManualInput('0C0C');
+                  } else if (p === 'SAMSUNG32') {
+                    setManualCarrierHz(37900);
+                    if (manualInput.includes(' ')) setManualInput('E0E040BF');
                   } else if (p === 'NEC') {
                     setManualCarrierHz(38000);
                     if (manualInput.includes(' ')) setManualInput('00FF807F');
+                  } else if (p === 'RAW') {
+                    setManualCarrierHz(38000);
+                    if (!manualInput.includes(' ')) setManualInput('9000 4500 562 562 562 1687 562 562');
                   }
                 }}
                 className="h-10 px-3 rounded-xl bg-[#0D0E11] border border-[#2E323B] text-xs font-mono text-[#E6E8EC] outline-none"
               >
                 <option value="NEC">NEC (38 kHz)</option>
+                <option value="SAMSUNG32">Samsung32 (37.9 kHz)</option>
                 <option value="SONY">Sony SIRC (40 kHz)</option>
                 <option value="RC5">RC5 (36 kHz)</option>
                 <option value="RC6">RC6 (36 kHz)</option>
                 <option value="PRONTO">Pronto Raw Hex</option>
+                <option value="RAW">Raw Microseconds</option>
               </select>
             </label>
             <label className="flex flex-col gap-1">
@@ -672,6 +706,116 @@ export function CodeFinderView({
               Save to Remote
             </button>
           </div>
+        </div>
+      )}
+
+      {/* ================================================================= */}
+      {/* SUB-MODE 4: FLIPPER-IRDB (.ir) FILE IMPORTER                      */}
+      {/* ================================================================= */}
+      {subMode === 'flipper' && (
+        <div className="bg-[#121316] border border-[#2E323B] rounded-2xl p-6 flex flex-col gap-4">
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <h2 className="text-base font-semibold text-[#E6E8EC]">Flipper-IRDB (.ir) Importer</h2>
+              <p className="text-xs text-[#8C92A0] mt-0.5">
+                Import real Flipper Zero .ir remote files (parsed NEC, Samsung32, SIRC, RC5/RC6, or raw pulse arrays).
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => flipperFileRef.current?.click()}
+              className="h-9 px-3 rounded-xl bg-[#1E2025] border border-[#2E323B] hover:border-[#FF9F1C] text-xs font-semibold text-[#FF9F1C] whitespace-nowrap shrink-0"
+            >
+              Load .ir File
+            </button>
+            <input
+              ref={flipperFileRef}
+              type="file"
+              accept=".ir,.txt,text/plain"
+              className="hidden"
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                if (!file) return;
+                const reader = new FileReader();
+                reader.onload = () => {
+                  setFlipperText(String(reader.result || ''));
+                  setFlipperName(file.name.replace(/\.ir$/i, '').replace(/[_-]+/g, ' '));
+                };
+                reader.readAsText(file);
+                e.target.value = '';
+              }}
+            />
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <label className="flex flex-col gap-1">
+              <span className="text-xs text-[#8C92A0]">Remote Name</span>
+              <input
+                type="text"
+                value={flipperName}
+                onChange={(e) => setFlipperName(e.target.value)}
+                className="h-10 px-3 rounded-xl bg-[#0D0E11] border border-[#2E323B] focus:border-[#FF9F1C] text-sm text-[#E6E8EC] outline-none"
+              />
+            </label>
+            <label className="flex flex-col gap-1">
+              <span className="text-xs text-[#8C92A0]">Room</span>
+              <input
+                type="text"
+                value={flipperRoom}
+                onChange={(e) => setFlipperRoom(e.target.value)}
+                className="h-10 px-3 rounded-xl bg-[#0D0E11] border border-[#2E323B] focus:border-[#FF9F1C] text-sm text-[#E6E8EC] outline-none"
+              />
+            </label>
+          </div>
+
+          <textarea
+            rows={9}
+            value={flipperText}
+            onChange={(e) => setFlipperText(e.target.value)}
+            placeholder="Paste Flipper-IRDB .ir contents here..."
+            className="p-3 rounded-xl bg-[#0D0E11] border border-[#2E323B] focus:border-[#FF9F1C] text-xs font-mono text-[#DCE0E8] outline-none resize-y"
+          />
+
+          {flipperPreview.error ? (
+            <p className="text-xs text-[#E63946]">{flipperPreview.error}</p>
+          ) : (
+            <div className="bg-[#0D0E11] border border-[#2E323B] rounded-xl p-3.5 flex flex-col gap-2">
+              <div className="flex items-center justify-between text-xs font-mono">
+                <span className="text-[#FF9F1C]">
+                  Parsed {flipperPreview.entries.length} real IR buttons
+                </span>
+                <span className="text-[#8C92A0]">
+                  {flipperPreview.entries[0]?.protocol} ·{' '}
+                  {formatFrequency(flipperPreview.entries[0]?.carrierHz || 38000)}
+                </span>
+              </div>
+              <div className="flex flex-wrap gap-1.5 max-h-24 overflow-y-auto">
+                {flipperPreview.entries.map((entry, idx) => (
+                  <span
+                    key={`${entry.name}-${idx}`}
+                    className="px-2 py-0.5 rounded bg-[#1E2025] border border-[#2E323B] text-[11px] font-mono text-[#E6E8EC]"
+                  >
+                    {entry.name}
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
+
+          <button
+            type="button"
+            disabled={flipperPreview.entries.length === 0}
+            onClick={() =>
+              onImportFlipperText(
+                flipperText,
+                flipperName.trim() || 'Flipper Imported Remote',
+                flipperRoom.trim() || 'Living Room'
+              )
+            }
+            className="h-11 rounded-xl bg-[#FF9F1C] hover:bg-[#FFB144] text-xs font-semibold text-[#121316] disabled:opacity-40"
+          >
+            Create Working Remote ({flipperPreview.entries.length} Buttons)
+          </button>
         </div>
       )}
 

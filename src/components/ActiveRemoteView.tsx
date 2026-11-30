@@ -9,7 +9,6 @@ import {
   ChevronUp,
   ChevronDown,
   Power,
-  MoreHorizontal,
   X,
   Trash2,
   Activity,
@@ -90,8 +89,6 @@ export function ActiveRemoteView({
   const [isEditMode, setIsEditMode] = useState(false);
   const [editingButtonId, setEditingButtonId] = useState<string | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
-  const [numpadOpen, setNumpadOpen] = useState(false);
-  const [moreKeysOpen, setMoreKeysOpen] = useState(false);
   const [signalSheetOpen, setSignalSheetOpen] = useState(false);
   const [draggedId, setDraggedId] = useState<string | null>(null);
   const [dragOverId, setDragOverId] = useState<string | null>(null);
@@ -136,7 +133,7 @@ export function ActiveRemoteView({
     },
   });
 
-  // Group remotes by room for the Slide-Over Drawer (Screenshot 19)
+  // Group remotes by room for the Slide-Over Drawer
   const rooms = Array.from(new Set(remotes.map((r) => r.room)));
 
   // Categorize buttons cleanly
@@ -158,7 +155,7 @@ export function ActiveRemoteView({
   const isMediaRemote = Boolean(dpadUp && dpadDown && dpadLeft && dpadRight && dpadOk);
   const isAcRemote = remote.deviceType === 'Air Conditioner' && Boolean(remote.acState);
 
-  // AC Circular Temperature Dial Math (16°C to 30°C, matching Screenshot 15)
+  // AC Circular Temperature Dial Math (16°C to 30°C)
   const acTemp = remote.acState?.temperature ?? 22;
   const acFraction = Math.min(1, Math.max(0, (acTemp - 16) / (30 - 16)));
   const dialRadius = 86;
@@ -166,11 +163,11 @@ export function ActiveRemoteView({
   const arcSpan = dialCircumference * 0.72; // 260-degree precision sweep
   const activeArcLength = arcSpan * acFraction;
 
-  const renderRoundButton = (btn: RemoteButton, sizeClass = 'w-16 h-16') => {
+  const renderRoundButton = (btn: RemoteButton, sizeClass = 'w-14 h-14', showLabelUnder = false) => {
     const selected = isEditMode && editingButtonId === btn.id;
     const isDrop = isEditMode && dragOverId === btn.id && draggedId !== btn.id;
     return (
-      <div key={btn.id} {...dragProps(btn.id)} className="relative flex flex-col items-center">
+      <div key={btn.id} {...dragProps(btn.id)} className="relative flex flex-col items-center gap-1.5">
         <button
           type="button"
           onClick={() => handleKeyTap(btn)}
@@ -182,10 +179,15 @@ export function ActiveRemoteView({
           }`}
         >
           {btn.icon ? renderRemoteKeyIcon(btn.icon, 'w-5 h-5') : null}
-          {!btn.icon || btn.label === 'TV/AV' || btn.label === 'Menu' || btn.label === 'Exit' ? (
-            <span className="text-xs font-semibold leading-none">{btn.label}</span>
+          {!btn.icon || (!showLabelUnder && (btn.label === 'TV/AV' || btn.label === 'Source' || btn.label === 'EPG')) ? (
+            <span className="text-[11px] font-semibold leading-none">{btn.label}</span>
           ) : null}
         </button>
+        {showLabelUnder && (
+          <span className="text-[11px] font-medium text-[#8C92A0] leading-none select-none">
+            {btn.label}
+          </span>
+        )}
         {isEditMode && (
           <button
             type="button"
@@ -203,6 +205,50 @@ export function ActiveRemoteView({
     );
   };
 
+  const renderNumpadButton = (btn: RemoteButton) => {
+    const selected = isEditMode && editingButtonId === btn.id;
+    const isDrop = isEditMode && dragOverId === btn.id && draggedId !== btn.id;
+    return (
+      <div
+        key={btn.id}
+        {...dragProps(btn.id)}
+        className={`relative ${btn.colSpan === 2 ? 'col-span-2' : ''}`}
+      >
+        <button
+          type="button"
+          onClick={() => handleKeyTap(btn)}
+          aria-label={btn.label}
+          className={`w-full h-14 rounded-2xl flex items-center justify-center gap-1.5 text-base font-mono font-semibold select-none ${getFinishClass(
+            btn.finish
+          )} ${selected ? 'ring-2 ring-[#FF9F1C]' : ''} ${
+            isDrop ? 'ring-2 ring-dashed ring-[#FF9F1C]' : ''
+          }`}
+        >
+          {btn.icon && renderRemoteKeyIcon(btn.icon, 'w-4 h-4')}
+          <span className={btn.icon ? 'text-xs font-sans font-semibold' : ''}>{btn.label}</span>
+        </button>
+        {isEditMode && (
+          <>
+            <span className="pointer-events-none absolute top-1.5 left-1.5 text-[#8C92A0]">
+              <GripVertical className="w-3 h-3" />
+            </span>
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onDeleteButton(btn.id);
+              }}
+              aria-label={`Delete ${btn.label}`}
+              className="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-[#121316] border border-[#E63946] text-[#E63946] flex items-center justify-center"
+            >
+              <X className="w-3 h-3" />
+            </button>
+          </>
+        )}
+      </div>
+    );
+  };
+
   const renderTileButton = (btn: RemoteButton) => {
     const selected = isEditMode && editingButtonId === btn.id;
     const isDrop = isEditMode && dragOverId === btn.id && draggedId !== btn.id;
@@ -215,13 +261,13 @@ export function ActiveRemoteView({
         <button
           type="button"
           onClick={() => handleKeyTap(btn)}
-          className={`w-full min-h-[72px] px-3 py-3 rounded-2xl flex flex-col items-center justify-center gap-1.5 select-none ${getFinishClass(
+          className={`w-full min-h-[64px] px-3 py-2.5 rounded-2xl flex flex-col items-center justify-center gap-1.5 select-none ${getFinishClass(
             btn.finish
           )} ${selected ? 'ring-2 ring-[#FF9F1C]' : ''} ${
             isDrop ? 'ring-2 ring-dashed ring-[#FF9F1C]' : ''
           }`}
         >
-          {btn.icon && renderRemoteKeyIcon(btn.icon, 'w-5 h-5')}
+          {btn.icon && renderRemoteKeyIcon(btn.icon, 'w-4 h-4')}
           <span className="text-xs font-medium leading-tight text-center truncate max-w-full">
             {btn.label}
           </span>
@@ -260,7 +306,7 @@ export function ActiveRemoteView({
         )}
       </div>
 
-      {/* Dedicated Remote Header Bar (Screenshot 18) */}
+      {/* Dedicated Remote Header Bar */}
       <div className="flex items-center justify-between gap-3">
         <div className="flex items-center gap-2 min-w-0">
           <button
@@ -341,7 +387,7 @@ export function ActiveRemoteView({
       )}
 
       {/* ================================================================= */}
-      {/* LAYOUT 1: AIR CONDITIONER REMOTE (Screenshots 15 & 16)            */}
+      {/* LAYOUT 1: AIR CONDITIONER REMOTE                                  */}
       {/* ================================================================= */}
       {isAcRemote && remote.acState && (
         <div className="flex flex-col gap-6">
@@ -394,7 +440,7 @@ export function ActiveRemoteView({
               </span>
             </div>
 
-            {/* Temperature Stepper Pill */}
+            {/* Temperature Stepper */}
             <div className="recessed-well rounded-full p-2 flex items-center justify-between gap-6 w-full max-w-[260px]">
               <button
                 type="button"
@@ -461,7 +507,7 @@ export function ActiveRemoteView({
               </div>
             </div>
 
-            {/* Dedicated Separate OFF & ON Power Keys (Screenshots 15 & 16) */}
+            {/* Dedicated Separate OFF & ON Power Keys */}
             <div className="grid grid-cols-2 gap-6 w-full max-w-[280px]">
               {topButtons.map((btn) => (
                 <div key={btn.id} className="flex flex-col items-center gap-2">
@@ -482,19 +528,29 @@ export function ActiveRemoteView({
             </div>
           </div>
 
-          {/* Spacious 3-Column Lower AC Function Keys */}
+          {/* Inline 3-Column Lower AC Function Keys */}
           <div className="grid grid-cols-3 gap-3.5">
             {gridButtons.map((btn) => renderTileButton(btn))}
             {customButtons.map((btn) => renderTileButton(btn))}
+            {isEditMode && (
+              <button
+                type="button"
+                onClick={onAddCustomButton}
+                className="min-h-[64px] rounded-2xl border border-dashed border-[#FF9F1C]/60 text-xs font-semibold text-[#FF9F1C] flex flex-col items-center justify-center gap-1 hover:bg-[#1E2025] transition-colors"
+              >
+                <Plus className="w-4 h-4" />
+                <span>Add Key</span>
+              </button>
+            )}
           </div>
         </div>
       )}
 
       {/* ================================================================= */}
-      {/* LAYOUT 2: TV / SET TOP BOX / MEDIA REMOTE (Screenshot 18)         */}
+      {/* LAYOUT 2: TV / SET TOP BOX / MEDIA REMOTE (100% INLINE, NO MODALS) */}
       {/* ================================================================= */}
       {!isAcRemote && isMediaRemote && dpadUp && dpadDown && dpadLeft && dpadRight && dpadOk && (
-        <div className="chassis-surface border border-[#2E323B] rounded-[32px] p-6 sm:p-8 flex flex-col gap-8">
+        <div className="chassis-surface border border-[#2E323B] rounded-[32px] p-5 sm:p-7 flex flex-col gap-7">
           {/* Top Row: Power (Red) · Fav/EPG · TV/AV */}
           <div className="flex items-center justify-between px-1">
             {topButtons[0] && renderRoundButton(topButtons[0], 'w-14 h-14')}
@@ -502,10 +558,10 @@ export function ActiveRemoteView({
             {topButtons[2] && renderRoundButton(topButtons[2], 'w-14 h-14')}
           </div>
 
-          {/* Center Ergonomic Trio: Left CH Rocker · Huge Circular D-Pad · Right VOL Rocker */}
-          <div className="flex items-center justify-between gap-2 sm:gap-4 my-1">
+          {/* Center Ergonomic Trio: Left CH Rocker · Circular D-Pad · Right VOL Rocker */}
+          <div className="flex items-center justify-between gap-2 sm:gap-4">
             {/* Left Vertical CH Column */}
-            <div className="recessed-well rounded-full py-2.5 px-1.5 flex flex-col items-center justify-between h-[216px] w-14 shrink-0">
+            <div className="recessed-well rounded-full py-2.5 px-1.5 flex flex-col items-center justify-between h-[212px] w-14 shrink-0">
               {chUp && (
                 <button
                   type="button"
@@ -532,13 +588,13 @@ export function ActiveRemoteView({
             </div>
 
             {/* Large Tactile Circular D-Pad Ring */}
-            <div className="recessed-well w-[212px] h-[212px] sm:w-[232px] sm:h-[232px] rounded-full p-2.5 relative flex items-center justify-center shrink-0">
+            <div className="recessed-well w-[204px] h-[204px] sm:w-[228px] sm:h-[228px] rounded-full p-2.5 relative flex items-center justify-center shrink-0">
               {/* Up */}
               <button
                 type="button"
                 onClick={() => handleKeyTap(dpadUp)}
                 aria-label="Up"
-                className="absolute top-3 left-1/2 -translate-x-1/2 w-16 h-11 rounded-full hover:bg-[#1E2025] active:scale-95 flex items-center justify-center text-[#A3A9B5] hover:text-[#FF9F1C] transition-all"
+                className="absolute top-2.5 left-1/2 -translate-x-1/2 w-16 h-11 rounded-full hover:bg-[#1E2025] active:scale-95 flex items-center justify-center text-[#A3A9B5] hover:text-[#FF9F1C] transition-all"
               >
                 <span className="w-2 h-2 rounded-full bg-current" />
               </button>
@@ -547,7 +603,7 @@ export function ActiveRemoteView({
                 type="button"
                 onClick={() => handleKeyTap(dpadDown)}
                 aria-label="Down"
-                className="absolute bottom-3 left-1/2 -translate-x-1/2 w-16 h-11 rounded-full hover:bg-[#1E2025] active:scale-95 flex items-center justify-center text-[#A3A9B5] hover:text-[#FF9F1C] transition-all"
+                className="absolute bottom-2.5 left-1/2 -translate-x-1/2 w-16 h-11 rounded-full hover:bg-[#1E2025] active:scale-95 flex items-center justify-center text-[#A3A9B5] hover:text-[#FF9F1C] transition-all"
               >
                 <span className="w-2 h-2 rounded-full bg-current" />
               </button>
@@ -556,7 +612,7 @@ export function ActiveRemoteView({
                 type="button"
                 onClick={() => handleKeyTap(dpadLeft)}
                 aria-label="Left"
-                className="absolute left-3 top-1/2 -translate-y-1/2 w-11 h-16 rounded-full hover:bg-[#1E2025] active:scale-95 flex items-center justify-center text-[#A3A9B5] hover:text-[#FF9F1C] transition-all"
+                className="absolute left-2.5 top-1/2 -translate-y-1/2 w-11 h-16 rounded-full hover:bg-[#1E2025] active:scale-95 flex items-center justify-center text-[#A3A9B5] hover:text-[#FF9F1C] transition-all"
               >
                 <span className="w-2 h-2 rounded-full bg-current" />
               </button>
@@ -565,7 +621,7 @@ export function ActiveRemoteView({
                 type="button"
                 onClick={() => handleKeyTap(dpadRight)}
                 aria-label="Right"
-                className="absolute right-3 top-1/2 -translate-y-1/2 w-11 h-16 rounded-full hover:bg-[#1E2025] active:scale-95 flex items-center justify-center text-[#A3A9B5] hover:text-[#FF9F1C] transition-all"
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 w-11 h-16 rounded-full hover:bg-[#1E2025] active:scale-95 flex items-center justify-center text-[#A3A9B5] hover:text-[#FF9F1C] transition-all"
               >
                 <span className="w-2 h-2 rounded-full bg-current" />
               </button>
@@ -583,7 +639,7 @@ export function ActiveRemoteView({
             </div>
 
             {/* Right Vertical VOL Column */}
-            <div className="recessed-well rounded-full py-2.5 px-1.5 flex flex-col items-center justify-between h-[216px] w-14 shrink-0">
+            <div className="recessed-well rounded-full py-2.5 px-1.5 flex flex-col items-center justify-between h-[212px] w-14 shrink-0">
               {volUp && (
                 <button
                   type="button"
@@ -610,46 +666,78 @@ export function ActiveRemoteView({
             </div>
           </div>
 
-          {/* Lower Utility Row 1: Back · Info · Mute */}
-          <div className="flex items-center justify-between px-2">
-            {utilityButtons.slice(0, 3).map((btn) => renderRoundButton(btn, 'w-14 h-14'))}
-          </div>
+          {/* Utility Navigation Bank (Orderly 3-column grid: Back · Info · Mute / Menu · Home · Exit) */}
+          {utilityButtons.length > 0 && (
+            <div className="grid grid-cols-3 gap-y-5 gap-x-3 justify-items-center pt-1">
+              {utilityButtons.map((btn) => renderRoundButton(btn, 'w-14 h-14', true))}
+            </div>
+          )}
 
-          {/* Lower Utility Row 2: 123 Numpad · Menu · Exit · ··· More/Custom */}
-          <div className="grid grid-cols-4 gap-3 justify-items-center pt-1">
-            <button
-              type="button"
-              onClick={() => setNumpadOpen(true)}
-              className="elastomer-key w-14 h-14 rounded-full flex items-center justify-center text-xs font-mono font-semibold text-[#E6E8EC] hover:text-[#FF9F1C]"
-            >
-              123
-            </button>
-            {utilityButtons.slice(3, 5).map((btn) => renderRoundButton(btn, 'w-14 h-14'))}
-            <button
-              type="button"
-              onClick={() => setMoreKeysOpen(true)}
-              aria-label="More and custom buttons"
-              className="elastomer-key w-14 h-14 rounded-full flex items-center justify-center text-[#E6E8EC] hover:text-[#FF9F1C]"
-            >
-              <MoreHorizontal className="w-5 h-5" />
-            </button>
-          </div>
+          {/* INLINE NUMBER PAD (Arranged orderly at the bottom — NO MODAL) */}
+          {numpadButtons.length > 0 && (
+            <div className="pt-5 border-t border-[#2E323B]/80 flex flex-col gap-3">
+              <div className="flex items-center justify-between px-1">
+                <span className="text-[11px] font-mono font-semibold tracking-wider uppercase text-[#8C92A0]">
+                  Number Pad
+                </span>
+                <span className="text-[11px] font-mono text-[#6E7482]">0 – 9</span>
+              </div>
+              <div className="grid grid-cols-3 gap-3">
+                {numpadButtons.map((btn) => renderNumpadButton(btn))}
+              </div>
+            </div>
+          )}
+
+          {/* INLINE MEDIA & CUSTOM KEYS (Arranged orderly right below Number Pad — NO MODAL) */}
+          {(customButtons.length > 0 || gridButtons.length > 0 || isEditMode) && (
+            <div className="pt-5 border-t border-[#2E323B]/80 flex flex-col gap-3">
+              <div className="flex items-center justify-between px-1">
+                <span className="text-[11px] font-mono font-semibold tracking-wider uppercase text-[#8C92A0]">
+                  Media &amp; Custom Keys
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    onAddCustomButton();
+                    setIsEditMode(true);
+                  }}
+                  className="text-[11px] font-semibold text-[#FF9F1C] hover:underline flex items-center gap-1"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Add Custom</span>
+                </button>
+              </div>
+              <div className="grid grid-cols-3 gap-3">
+                {[...customButtons, ...gridButtons].map((btn) => renderTileButton(btn))}
+              </div>
+            </div>
+          )}
         </div>
       )}
 
       {/* ================================================================= */}
-      {/* LAYOUT 3: SPECIALTY APPLIANCES (Fan, Camera, Lamp, Vacuum, etc.)  */}
+      {/* LAYOUT 3: SPECIALTY APPLIANCES & IMPORTED FLIPPER REMOTES         */}
       {/* ================================================================= */}
       {!isAcRemote && !isMediaRemote && (
         <div className="chassis-surface border border-[#2E323B] rounded-[32px] p-6 flex flex-col gap-5">
           <div className="grid grid-cols-3 gap-3.5">
             {remote.buttons.map((btn) => renderTileButton(btn))}
+            {isEditMode && (
+              <button
+                type="button"
+                onClick={onAddCustomButton}
+                className="min-h-[64px] rounded-2xl border border-dashed border-[#FF9F1C]/60 text-xs font-semibold text-[#FF9F1C] flex flex-col items-center justify-center gap-1 hover:bg-[#1E2025] transition-colors"
+              >
+                <Plus className="w-4 h-4" />
+                <span>Add Key</span>
+              </button>
+            )}
           </div>
         </div>
       )}
 
       {/* ================================================================= */}
-      {/* SLIDE-OVER REMOTE SWITCHER DRAWER BY ROOM (Screenshot 19)         */}
+      {/* SLIDE-OVER REMOTE SWITCHER DRAWER BY ROOM                         */}
       {/* ================================================================= */}
       {drawerOpen && (
         <div className="fixed inset-0 z-50 flex">
@@ -756,80 +844,6 @@ export function ActiveRemoteView({
               IR Driver: ConsumerIrManager HAL
             </div>
           </aside>
-        </div>
-      )}
-
-      {/* ================================================================= */}
-      {/* 123 NUMPAD BOTTOM SHEET                                           */}
-      {/* ================================================================= */}
-      {numpadOpen && (
-        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-end sm:items-center justify-center p-4">
-          <div className="w-full max-w-sm bg-[#121316] border border-[#2E323B] rounded-3xl p-6 shadow-2xl">
-            <div className="flex items-center justify-between mb-5">
-              <h2 className="text-base font-semibold text-[#E6E8EC]">Number Pad</h2>
-              <button
-                type="button"
-                onClick={() => setNumpadOpen(false)}
-                className="w-8 h-8 rounded-full bg-[#1E2025] flex items-center justify-center text-[#8C92A0] hover:text-[#E6E8EC]"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-            <div className="grid grid-cols-3 gap-3">
-              {numpadButtons.map((btn) => (
-                <button
-                  key={btn.id}
-                  type="button"
-                  onClick={() => handleKeyTap(btn)}
-                  className={`h-14 rounded-2xl flex items-center justify-center gap-1.5 text-base font-mono font-semibold ${getFinishClass(
-                    btn.finish
-                  )}`}
-                >
-                  {btn.icon && renderRemoteKeyIcon(btn.icon, 'w-4 h-4')}
-                  <span>{btn.label}</span>
-                </button>
-              ))}
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* ================================================================= */}
-      {/* EXTRA & UNLIMITED CUSTOM BUTTONS SHEET ("···")                    */}
-      {/* ================================================================= */}
-      {moreKeysOpen && (
-        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-end sm:items-center justify-center p-4">
-          <div className="w-full max-w-md bg-[#121316] border border-[#2E323B] rounded-3xl p-6 shadow-2xl max-h-[80vh] overflow-y-auto">
-            <div className="flex items-center justify-between mb-4">
-              <div>
-                <h2 className="text-base font-semibold text-[#E6E8EC]">Extra &amp; Custom Keys</h2>
-                <p className="text-xs text-[#8C92A0]">
-                  Add unlimited custom buttons or learned hex codes
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setMoreKeysOpen(false)}
-                className="w-8 h-8 rounded-full bg-[#1E2025] flex items-center justify-center text-[#8C92A0] hover:text-[#E6E8EC]"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-            <div className="grid grid-cols-3 gap-3">
-              {[...customButtons, ...gridButtons].map((btn) => renderTileButton(btn))}
-            </div>
-            <button
-              type="button"
-              onClick={() => {
-                onAddCustomButton();
-                setIsEditMode(true);
-              }}
-              className="mt-4 w-full h-11 rounded-xl border border-dashed border-[#FF9F1C] text-xs font-semibold text-[#FF9F1C] flex items-center justify-center gap-2 hover:bg-[#1E2025]"
-            >
-              <Plus className="w-4 h-4" />
-              <span>Add Custom Button</span>
-            </button>
-          </div>
         </div>
       )}
 

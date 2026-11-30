@@ -12,6 +12,7 @@ interface SettingsViewProps {
   onExportJson: () => void;
   onExportCsv: () => void;
   onImportBackup: (file: File) => void;
+  onImportFlipperFile: (file: File) => void;
   onOpenBlueprint: () => void;
 }
 
@@ -25,9 +26,11 @@ export function SettingsView({
   onExportJson,
   onExportCsv,
   onImportBackup,
+  onImportFlipperFile,
   onOpenBlueprint,
 }: SettingsViewProps) {
   const fileRef = useRef<HTMLInputElement | null>(null);
+  const irFileRef = useRef<HTMLInputElement | null>(null);
 
   return (
     <div className="max-w-2xl mx-auto px-4 sm:px-6 py-6 pb-28 flex flex-col gap-6">
@@ -278,6 +281,21 @@ export function SettingsView({
             </div>
             <Upload className="w-4 h-4 text-[#8C92A0]" />
           </button>
+
+          <button
+            type="button"
+            onClick={() => irFileRef.current?.click()}
+            className="w-full px-5 py-4 flex items-center justify-between hover:bg-[#17191F] text-left transition-colors"
+          >
+            <div>
+              <div className="text-sm font-medium text-[#E6E8EC]">Import Flipper-IRDB (.ir)</div>
+              <div className="text-xs text-[#8C92A0]">
+                Create a complete working remote from any Flipper Zero .ir file
+              </div>
+            </div>
+            <Upload className="w-4 h-4 text-[#FF9F1C]" />
+          </button>
+
           <input
             ref={fileRef}
             type="file"
@@ -287,6 +305,19 @@ export function SettingsView({
               const file = e.target.files?.[0];
               if (file) {
                 onImportBackup(file);
+                e.target.value = '';
+              }
+            }}
+          />
+          <input
+            ref={irFileRef}
+            type="file"
+            accept=".ir,.txt,text/plain"
+            className="hidden"
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              if (file) {
+                onImportFlipperFile(file);
                 e.target.value = '';
               }
             }}

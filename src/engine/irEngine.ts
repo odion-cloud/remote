@@ -312,6 +312,91 @@ function encodePronto(prontoInput: string): EncodedIrSignal {
   };
 }
 
+/**
+ * Converts a 32-bit Samsung32 Hex code (e.g. "E0E040BF" or "070702FD")
+ * into Android ConsumerIrManager microsecond timings at 37.9 kHz.
+ * Unlike NEC (9000/4500), Samsung32 uses a symmetric 4500us mark + 4500us space leader.
+ */
+function encodeSamsung32(rawHex: string, carrierHz = 37900): EncodedIrSignal {
+  let hex = cleanHex(rawHex);
+  if (hex.length === 4) {
+    // Expand [Addr][Cmd] -> [Addr][Addr][Cmd][~Cmd] (Samsung32 repeats address byte)
+    const addr = parseInt(hex.slice(0, 2), 16);
+    const cmd = parseInt(hex.slice(2, 4), 16);
+    const invCmd = (~cmd) & 0xff;
+    hex = [addr, addr, cmd, invCmd]
+      .map((b) => b.toString(16).padStart(2, '0'))
+      .join('')
+      .toUpperCase();
+  }
+  if (hex.length === 0 || hex.length > 8) {
+    return {
+      protocol: 'SAMSUNG32',
+      carrierHz,
+      hexCode: rawHex,
+      patternMicros: [],
+      totalDurationMs: 0,
+      bitCount: 0,
+      error: 'Samsung32 requires 4 or 8 hex characters (e.g. E0E040BF).',
+    };
+  }
+  hex = hex.padStart(8, '0');
+  const value = parseInt(hex, 16) >>> 0;
+
+  const pattern: number[] = [4500, 4500]; // Samsung32 4.5ms leader mark & space
+  for (let bit = 31; bit >= 0; bit--) {
+    const isOne = ((value >>> bit) & 1) === 1;
+    pattern.push(560);
+    pattern.push(isOne ? 1650 : 560);
+  }
+  pattern.push(560); // Stop bit
+
+  const totalMicros = pattern.reduce((acc, v) => acc + v, 0);
+  return {
+    protocol: 'SAMSUNG32',
+    carrierHz,
+    hexCode: hex,
+    patternMicros: pattern,
+    totalDurationMs: Number((totalMicros / 1000).toFixed(2)),
+    bitCount: 32,
+    addressHex: `0x${hex.slice(0, 4)}`,
+    commandHex: `0x${hex.slice(4, 6)}`,
+  };
+}
+
+/**
+ * Parses space/comma-separated raw microsecond pulse arrays (Flipper-IRDB `type: raw` format).
+ */
+function encodeRawMicros(rawInput: string, carrierHz = 38000): EncodedIrSignal {
+  const nums = rawInput
+    .trim()
+    .split(/[\s,]+/)
+    .map((t) => Math.round(Number(t)))
+    .filter((n) => Number.isFinite(n) && n >= 20 && n <= 200000);
+
+  if (nums.length < 4) {
+    return {
+      protocol: 'RAW',
+      carrierHz,
+      hexCode: rawInput,
+      patternMicros: [],
+      totalDurationMs: 0,
+      bitCount: 0,
+      error: 'Raw IR pattern requires at least 4 microsecond durations (e.g. 9000 4500 562 562 ...).',
+    };
+  }
+
+  const totalMicros = nums.reduce((acc, v) => acc + v, 0);
+  return {
+    protocol: 'RAW',
+    carrierHz,
+    hexCode: nums.slice(0, 6).join(' ') + (nums.length > 6 ? ' ...' : ''),
+    patternMicros: nums,
+    totalDurationMs: Number((totalMicros / 1000).toFixed(2)),
+    bitCount: Math.floor(nums.length / 2),
+  };
+}
+
 export function hexToIrPattern(
   protocol: IrProtocol,
   hexCode: string,
@@ -320,6 +405,8 @@ export function hexToIrPattern(
   switch (protocol) {
     case 'NEC':
       return encodeNec(hexCode, customCarrierHz ?? 38000);
+    case 'SAMSUNG32':
+      return encodeSamsung32(hexCode, customCarrierHz ?? 37900);
     case 'SONY':
       return encodeSony(hexCode, customCarrierHz ?? 40000);
     case 'RC5':
@@ -328,6 +415,8 @@ export function hexToIrPattern(
       return encodeRc6(hexCode, customCarrierHz ?? 36000);
     case 'PRONTO':
       return encodePronto(hexCode);
+    case 'RAW':
+      return encodeRawMicros(hexCode, customCarrierHz ?? 38000);
     case 'WIFI_CMD':
       return {
         protocol: 'WIFI_CMD',
@@ -352,6 +441,36 @@ export function decodeIrPattern(
   const totalDurationMs = Number(
     (patternMicros.reduce((acc, v) => acc + v, 0) / 1000).toFixed(2)
   );
+
+  // Detect Samsung32 header (4500us mark, 4500us space within 20% tolerance)
+  if (
+    patternMicros.length >= 66 &&
+    patternMicros[0] >= 3700 &&
+    patternMicros[0] <= 5300 &&
+    patternMicros[1] >= 3700 &&
+    patternMicros[1] <= 5300
+  ) {
+    let val = 0;
+    for (let i = 0; i < 32; i++) {
+      const space = patternMicros[2 + i * 2 + 1] ?? 560;
+      val = ((val << 1) | (space > 1100 ? 1 : 0)) >>> 0;
+    }
+    const fullHex = val.toString(16).toUpperCase().padStart(8, '0');
+    return {
+      id: `cap-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      timestamp: Date.now(),
+      source,
+      protocol: 'SAMSUNG32',
+      carrierHz: carrierHz || 37900,
+      addressHex: `0x${fullHex.slice(0, 4)}`,
+      commandHex: `0x${fullHex.slice(4, 6)}`,
+      fullHex,
+      patternMicros,
+      totalDurationMs,
+      confidence: 0.99,
+      sampleLabel,
+    };
+  }
 
   // Detect NEC header (9000us mark, 4500us space within 20% tolerance)
   if (
@@ -414,14 +533,14 @@ export function decodeIrPattern(
     };
   }
 
-  // Fallback RC5 / Raw Pronto extraction
+  // Fallback RC5 / Raw extraction
   const hash = patternMicros.reduce((acc, v, idx) => (acc ^ ((v + idx * 31) & 0xffff)) & 0xffff, 0x1a2b);
   const fullHex = hash.toString(16).toUpperCase().padStart(4, '0');
   return {
     id: `cap-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
     timestamp: Date.now(),
     source,
-    protocol: carrierHz === 36000 ? 'RC5' : 'PRONTO',
+    protocol: carrierHz === 36000 ? 'RC5' : 'RAW',
     carrierHz: carrierHz || 38000,
     addressHex: `0x${fullHex.slice(0, 2)}`,
     commandHex: `0x${fullHex.slice(2, 4)}`,
@@ -438,5 +557,284 @@ export function formatFrequency(hz: number): string {
   return `${(hz / 1000).toFixed(1)} kHz`;
 }
 
+/**
+ * Reverses bit order of a byte (Flipper-IRDB stores NEC/Samsung32 bytes LSB-first).
+ */
+function reverseByte(b: number): number {
+  let out = 0;
+  for (let i = 0; i < 8; i++) {
+    out = (out << 1) | ((b >>> i) & 1);
+  }
+  return out & 0xff;
+}
+
+export interface FlipperIrParsedEntry {
+  name: string;
+  protocol: Exclude<IrProtocol, 'WIFI_CMD'>;
+  carrierHz: number;
+  hexCode: string;
+  rawType: 'parsed' | 'raw';
+}
+
+export interface FlipperIrParseResult {
+  remoteName: string;
+  entries: FlipperIrParsedEntry[];
+  error?: string;
+}
+
+/**
+ * Real Flipper Zero / Flipper-IRDB (.ir) file parser supporting both `type: parsed`
+ * (NEC, NECext, Samsung32, SIRC, RC5, RC6) and `type: raw` microsecond arrays.
+ */
+export function parseFlipperIrFile(content: string, filename?: string): FlipperIrParseResult {
+  const cleanName = (filename || 'Imported Flipper Remote')
+    .replace(/\.ir$/i, '')
+    .replace(/[_-]+/g, ' ')
+    .trim();
+
+  const blocks = content
+    .split(/\n(?=#\s*\n|name\s*:)/i)
+    .map((b) => b.trim())
+    .filter(Boolean);
+
+  const entries: FlipperIrParsedEntry[] = [];
+
+  for (const block of blocks) {
+    const kv: Record<string, string> = {};
+    for (const line of block.split(/\r?\n/)) {
+      const trimmed = line.trim();
+      if (!trimmed || trimmed.startsWith('#')) continue;
+      const idx = trimmed.indexOf(':');
+      if (idx === -1) continue;
+      const key = trimmed.slice(0, idx).trim().toLowerCase();
+      const val = trimmed.slice(idx + 1).trim();
+      kv[key] = val;
+    }
+
+    if (!kv.name || !kv.type) continue;
+    const type = kv.type.toLowerCase();
+
+    if (type === 'raw' && kv.data) {
+      const freq = Math.round(Number(kv.frequency) || 38000);
+      entries.push({
+        name: kv.name,
+        protocol: 'RAW',
+        carrierHz: freq,
+        hexCode: kv.data.trim(),
+        rawType: 'raw',
+      });
+      continue;
+    }
+
+    if (type === 'parsed' && kv.protocol) {
+      const protoRaw = kv.protocol.toUpperCase();
+      const addrBytes = (kv.address || '00 00 00 00')
+        .split(/\s+/)
+        .map((x) => parseInt(x, 16) || 0);
+      const cmdBytes = (kv.command || '00 00 00 00')
+        .split(/\s+/)
+        .map((x) => parseInt(x, 16) || 0);
+
+      const a0 = addrBytes[0] ?? 0;
+      const a1 = addrBytes[1] ?? (~a0 & 0xff);
+      const c0 = cmdBytes[0] ?? 0;
+      const c1 = cmdBytes[1] ?? (~c0 & 0xff);
+
+      if (protoRaw.startsWith('SAMSUNG')) {
+        // Flipper stores Samsung32 address/command bytes LSB-first
+        const b0 = reverseByte(a0);
+        const b1 = reverseByte(a0);
+        const b2 = reverseByte(c0);
+        const b3 = (~b2) & 0xff;
+        const hex = [b0, b1, b2, b3]
+          .map((x) => x.toString(16).padStart(2, '0'))
+          .join('')
+          .toUpperCase();
+        entries.push({
+          name: kv.name,
+          protocol: 'SAMSUNG32',
+          carrierHz: 37900,
+          hexCode: hex,
+          rawType: 'parsed',
+        });
+      } else if (protoRaw.startsWith('NEC')) {
+        const isExt = protoRaw.includes('EXT');
+        const b0 = reverseByte(a0);
+        const b1 = isExt ? reverseByte(a1) : (~b0) & 0xff;
+        const b2 = reverseByte(c0);
+        const b3 = isExt && cmdBytes[1] !== undefined && cmdBytes[1] !== 0
+          ? reverseByte(c1)
+          : (~b2) & 0xff;
+        const hex = [b0, b1, b2, b3]
+          .map((x) => x.toString(16).padStart(2, '0'))
+          .join('')
+          .toUpperCase();
+        entries.push({
+          name: kv.name,
+          protocol: 'NEC',
+          carrierHz: 38000,
+          hexCode: hex,
+          rawType: 'parsed',
+        });
+      } else if (protoRaw.startsWith('SIRC')) {
+        const val = ((a0 & 0x1f) << 7) | (c0 & 0x7f);
+        entries.push({
+          name: kv.name,
+          protocol: 'SONY',
+          carrierHz: 40000,
+          hexCode: val.toString(16).toUpperCase().padStart(3, '0'),
+          rawType: 'parsed',
+        });
+      } else if (protoRaw.startsWith('RC5')) {
+        const val = ((a0 & 0x1f) << 6) | (c0 & 0x3f);
+        entries.push({
+          name: kv.name,
+          protocol: 'RC5',
+          carrierHz: 36000,
+          hexCode: val.toString(16).toUpperCase().padStart(4, '0'),
+          rawType: 'parsed',
+        });
+      } else if (protoRaw.startsWith('RC6')) {
+        const val = ((a0 & 0xff) << 8) | (c0 & 0xff);
+        entries.push({
+          name: kv.name,
+          protocol: 'RC6',
+          carrierHz: 36000,
+          hexCode: val.toString(16).toUpperCase().padStart(4, '0'),
+          rawType: 'parsed',
+        });
+      }
+    }
+  }
+
+  if (entries.length === 0) {
+    return {
+      remoteName: cleanName,
+      entries: [],
+      error: 'No valid Flipper-IRDB signals found. Expecting blocks with name:, type: parsed|raw, protocol:/data:.',
+    };
+  }
+
+  return { remoteName: cleanName, entries };
+}
+
 export const SAMPLE_PRONTO_SAMSUNG_POWER =
   '0000 006D 0022 0000 00AC 00AB 0015 0041 0015 0041 0015 0041 0015 0016 0015 0016 0015 0016 0015 0016 0015 0016 0015 0041 0015 0041 0015 0041 0015 0016 0015 0016 0015 0016 0015 0016 0015 0016 0015 0016 0015 0041 0015 0016 0015 0016 0015 0016 0015 0016 0015 0016 0015 0016 0015 0041 0015 0016 0015 0041 0015 0041 0015 0041 0015 0041 0015 0041 0015 0041 0015 0689';
+
+export const SAMPLE_FLIPPER_IR_FILE = `Filetype: IR signals file
+Version: 1
+# Samsung QLED / Tizen TV (Flipper-IRDB Standard)
+name: Power
+type: parsed
+protocol: Samsung32
+address: 07 00 00 00
+command: 02 00 00 00
+#
+name: Source
+type: parsed
+protocol: Samsung32
+address: 07 00 00 00
+command: 01 00 00 00
+#
+name: Vol_up
+type: parsed
+protocol: Samsung32
+address: 07 00 00 00
+command: 07 00 00 00
+#
+name: Vol_dn
+type: parsed
+protocol: Samsung32
+address: 07 00 00 00
+command: 0B 00 00 00
+#
+name: Ch_next
+type: parsed
+protocol: Samsung32
+address: 07 00 00 00
+command: 12 00 00 00
+#
+name: Ch_prev
+type: parsed
+protocol: Samsung32
+address: 07 00 00 00
+command: 10 00 00 00
+#
+name: Mute
+type: parsed
+protocol: Samsung32
+address: 07 00 00 00
+command: 0F 00 00 00
+#
+name: Up
+type: parsed
+protocol: Samsung32
+address: 07 00 00 00
+command: 60 00 00 00
+#
+name: Down
+type: parsed
+protocol: Samsung32
+address: 07 00 00 00
+command: 61 00 00 00
+#
+name: Left
+type: parsed
+protocol: Samsung32
+address: 07 00 00 00
+command: 65 00 00 00
+#
+name: Right
+type: parsed
+protocol: Samsung32
+address: 07 00 00 00
+command: 62 00 00 00
+#
+name: Ok
+type: parsed
+protocol: Samsung32
+address: 07 00 00 00
+command: 68 00 00 00
+#
+name: Back
+type: parsed
+protocol: Samsung32
+address: 07 00 00 00
+command: 58 00 00 00
+#
+name: Menu
+type: parsed
+protocol: Samsung32
+address: 07 00 00 00
+command: 1A 00 00 00
+#
+name: Home
+type: parsed
+protocol: Samsung32
+address: 07 00 00 00
+command: 79 00 00 00
+#
+name: 1
+type: parsed
+protocol: Samsung32
+address: 07 00 00 00
+command: 04 00 00 00
+#
+name: 2
+type: parsed
+protocol: Samsung32
+address: 07 00 00 00
+command: 05 00 00 00
+#
+name: 3
+type: parsed
+protocol: Samsung32
+address: 07 00 00 00
+command: 06 00 00 00
+#
+name: 0
+type: parsed
+protocol: Samsung32
+address: 07 00 00 00
+command: 11 00 00 00`;
+

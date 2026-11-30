@@ -21,7 +21,15 @@ interface CreateRemoteModalProps {
   }) => void;
 }
 
-const PROTOCOLS: Exclude<IrProtocol, 'WIFI_CMD'>[] = ['NEC', 'SONY', 'RC5', 'RC6', 'PRONTO'];
+const PROTOCOLS: Exclude<IrProtocol, 'WIFI_CMD'>[] = [
+  'NEC',
+  'SAMSUNG32',
+  'SONY',
+  'RC5',
+  'RC6',
+  'PRONTO',
+  'RAW',
+];
 
 export function CreateRemoteModal({ existingRemote, onClose, onSave }: CreateRemoteModalProps) {
   const [name, setName] = useState(existingRemote?.name ?? '');

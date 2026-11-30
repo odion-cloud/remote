@@ -15,7 +15,12 @@ import {
 } from './types/remote';
 import { createInitialRemotes } from './data/brandDatabase';
 import { generateTemplateButtons } from './data/templates';
-import { hexToIrPattern, playTactileClick, triggerHaptic } from './engine/irEngine';
+import {
+  hexToIrPattern,
+  parseFlipperIrFile,
+  playTactileClick,
+  triggerHaptic,
+} from './engine/irEngine';
 import { TopBar } from './components/TopBar';
 import { RemotesHomeView } from './components/RemotesHomeView';
 import { ActiveRemoteView } from './components/ActiveRemoteView';
@@ -578,6 +583,148 @@ export default function App() {
     reader.readAsText(file);
   };
 
+  const handleImportFlipperText = (content: string, remoteName: string, room = 'Living Room') => {
+    const parsed = parseFlipperIrFile(content, remoteName);
+    if (parsed.error || parsed.entries.length === 0) {
+      showToast(parsed.error || 'No valid IR signals found in .ir file');
+      return;
+    }
+
+    const mappedButtons: RemoteButton[] = parsed.entries.map((entry, idx) => {
+      const k = entry.name.toLowerCase().replace(/[^a-z0-9]/g, '');
+      const id = `flp-${Date.now().toString(36)}-${idx}`;
+      let role: RemoteButton['role'] = 'standard';
+      let section: RemoteButton['section'] = 'custom';
+      let finish: RemoteButton['finish'] = 'charcoal';
+      let icon: string | undefined;
+
+      if (k === 'power' || k === 'pwr') {
+        role = 'power';
+        section = 'top';
+        finish = 'red';
+        icon = 'power';
+      } else if (k === 'source' || k === 'input' || k === 'tvav' || k === 'av') {
+        role = 'input';
+        section = 'top';
+        finish = 'slate';
+        icon = 'log-in';
+      } else if (k === 'fav' || k === 'epg' || k === 'guide') {
+        role = 'favorite';
+        section = 'top';
+        finish = 'slate';
+        icon = 'star';
+      } else if (k === 'volup' || k === 'volumeup') {
+        role = 'vol_up';
+        section = 'rocker';
+        icon = 'plus';
+      } else if (k === 'voldn' || k === 'voldown' || k === 'volumedown') {
+        role = 'vol_down';
+        section = 'rocker';
+        icon = 'minus';
+      } else if (k === 'chnext' || k === 'chup' || k === 'channelup') {
+        role = 'ch_up';
+        section = 'rocker';
+        icon = 'chevron-up';
+      } else if (k === 'chprev' || k === 'chdown' || k === 'chdn' || k === 'channeldown') {
+        role = 'ch_down';
+        section = 'rocker';
+        icon = 'chevron-down';
+      } else if (k === 'up') {
+        role = 'up';
+        section = 'dpad';
+        icon = 'chevron-up';
+      } else if (k === 'down' || k === 'dn') {
+        role = 'down';
+        section = 'dpad';
+        icon = 'chevron-down';
+      } else if (k === 'left') {
+        role = 'left';
+        section = 'dpad';
+        icon = 'chevron-left';
+      } else if (k === 'right') {
+        role = 'right';
+        section = 'dpad';
+        icon = 'chevron-right';
+      } else if (k === 'ok' || k === 'select' || k === 'enter') {
+        role = 'ok';
+        section = 'dpad';
+        finish = 'amber';
+      } else if (k === 'back' || k === 'return') {
+        role = 'back';
+        section = 'utility';
+        icon = 'corner-up-left';
+      } else if (k === 'info') {
+        role = 'info';
+        section = 'utility';
+        icon = 'info';
+      } else if (k === 'mute') {
+        role = 'mute';
+        section = 'utility';
+        icon = 'volume-x';
+      } else if (k === 'menu' || k === 'settings') {
+        role = 'menu';
+        section = 'utility';
+        icon = 'menu';
+      } else if (k === 'home' || k === 'smart') {
+        role = 'standard';
+        section = 'utility';
+        finish = 'slate';
+        icon = 'home';
+      } else if (k === 'exit') {
+        role = 'exit';
+        section = 'utility';
+        icon = 'x';
+      } else if (/^[0-9]$/.test(k)) {
+        role = 'standard';
+        section = 'numpad';
+      }
+
+      return {
+        id,
+        label: entry.name.replace(/_/g, ' '),
+        icon,
+        finish,
+        protocol: entry.protocol,
+        carrierHz: entry.carrierHz,
+        hexCode: entry.hexCode,
+        role,
+        section,
+      };
+    });
+
+    const first = parsed.entries[0];
+    const newRemote: RemoteProfile = {
+      id: `rem-flp-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+      name: remoteName || parsed.remoteName,
+      brand: remoteName.split(/\s+/)[0] || 'Flipper-IRDB',
+      modelCode: `Flipper ${first.protocol}`,
+      room,
+      deviceType: 'TV',
+      transport: 'IR',
+      carrierHz: first.carrierHz || 38000,
+      createdAt: Date.now(),
+      order: remotes.length,
+      buttons: mappedButtons,
+    };
+
+    setRemotes((prev) => [...prev, newRemote]);
+    setActiveTab('remotes');
+    setOpenRemoteId(newRemote.id);
+    showToast(`Imported "${newRemote.name}" (${mappedButtons.length} keys)`);
+  };
+
+  const handleImportFlipperFile = (file: File) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      handleImportFlipperText(
+        String(reader.result || ''),
+        file.name.replace(/\.ir$/i, '').replace(/[_-]+/g, ' '),
+        'Living Room'
+      );
+    };
+    reader.readAsText(file);
+  };
+
   return (
     <div className="min-h-screen bg-[#0D0E11] text-[#E6E8EC] flex flex-col">
       <TopBar
@@ -659,6 +806,7 @@ export default function App() {
               setActiveTab('remotes');
               setWizardOpen(true);
             }}
+            onImportFlipperText={handleImportFlipperText}
             onBindSignalToRemote={handleBindSignalToRemote}
           />
         ) : activeTab === 'settings' ? (
@@ -674,6 +822,7 @@ export default function App() {
             onExportJson={handleExportJson}
             onExportCsv={handleExportCsv}
             onImportBackup={handleImportBackup}
+            onImportFlipperFile={handleImportFlipperFile}
             onOpenBlueprint={() => setActiveTab('blueprint')}
           />
         ) : (

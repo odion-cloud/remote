@@ -511,7 +511,7 @@ export const BRAND_CATALOG: BrandCatalogItem[] = [
     brand: 'Samsung',
     popular: true,
     supportedTypes: ['TV', 'Air Conditioner', 'DVD', 'Stereo Amplifier', 'Projector', 'Air Cleaner', 'Robot Vacuum'],
-    candidates: buildCandidates('Samsung', 'samsung', 'NEC', 38000, [
+    candidates: buildCandidates('Samsung', 'samsung', 'SAMSUNG32', 37900, [
       ['Samsung-QLED-A', 'E0E040BF', 'E0E0F00F'],
       ['Samsung-Tizen-B', '070702FD', '07070FF0'],
       ['Samsung-WindFree', 'E0E019E6', 'E0E0F00F'],
@@ -759,10 +759,10 @@ export function createInitialRemotes(): RemoteProfile[] {
       room: 'Bedroom',
       deviceType: 'TV',
       transport: 'IR',
-      carrierHz: 38000,
+      carrierHz: 37900,
       createdAt: Date.now() - 86400000 * 3,
       order: 2,
-      buttons: generateTemplateButtons('TV', 'IR', 'NEC', 38000, samsung),
+      buttons: generateTemplateButtons('TV', 'IR', 'SAMSUNG32', 37900, samsung),
     },
     {
       id: 'rem-gotv-stb',

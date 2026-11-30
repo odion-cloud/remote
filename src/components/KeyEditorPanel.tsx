@@ -201,16 +201,26 @@ export function KeyEditorPanel({
             onChange={(e) => {
               const p = e.target.value as IrProtocol;
               const defaultHz =
-                p === 'SONY' ? 40000 : p === 'RC5' || p === 'RC6' ? 36000 : p === 'WIFI_CMD' ? 0 : 38000;
+                p === 'SONY'
+                  ? 40000
+                  : p === 'SAMSUNG32'
+                  ? 37900
+                  : p === 'RC5' || p === 'RC6'
+                  ? 36000
+                  : p === 'WIFI_CMD'
+                  ? 0
+                  : 38000;
               onUpdateButton({ ...button, protocol: p, carrierHz: defaultHz });
             }}
             className="h-9 px-2.5 rounded-lg bg-[#0D0E11] border border-[#2E323B] focus:border-[#FF9F1C] text-xs font-mono text-[#E6E8EC] outline-none"
           >
             <option value="NEC">NEC (38 kHz)</option>
+            <option value="SAMSUNG32">Samsung32 (37.9 kHz)</option>
             <option value="SONY">Sony SIRC (40 kHz)</option>
             <option value="RC5">RC5 (36 kHz)</option>
             <option value="RC6">RC6 (36 kHz)</option>
             <option value="PRONTO">Pronto Raw Hex</option>
+            <option value="RAW">Raw Microseconds</option>
             <option value="WIFI_CMD">Wi-Fi / LAN Command</option>
           </select>
         </label>

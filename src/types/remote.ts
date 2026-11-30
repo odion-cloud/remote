@@ -17,7 +17,15 @@ export type DeviceType =
 
 export type TransportMode = 'IR' | 'WIFI';
 
-export type IrProtocol = 'NEC' | 'SONY' | 'RC5' | 'RC6' | 'PRONTO' | 'WIFI_CMD';
+export type IrProtocol =
+  | 'NEC'
+  | 'SAMSUNG32'
+  | 'SONY'
+  | 'RC5'
+  | 'RC6'
+  | 'PRONTO'
+  | 'RAW'
+  | 'WIFI_CMD';
 
 export type KeycapFinish = 'charcoal' | 'red' | 'amber' | 'slate' | 'cobalt' | 'teal' | 'emerald';
 

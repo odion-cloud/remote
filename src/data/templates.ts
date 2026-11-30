@@ -168,15 +168,16 @@ export function generateTemplateButtons(
     { id: uid('b'), label: 'Right', icon: 'chevron-right', finish: 'charcoal', protocol: proto, carrierHz: freq, hexCode: code('00FFD827', 'POST /keypress/Right'), role: 'right', section: 'dpad' },
     { id: uid('b'), label: 'OK', finish: 'amber', protocol: proto, carrierHz: freq, hexCode: code(ok, 'POST /keypress/Select'), role: 'ok', section: 'dpad' },
 
-    // Clean Bottom Utility Rows (Back · Info · Mute / Menu · Exit)
+    // Clean Bottom Utility Rows (Row 1: Back · Info · Mute | Row 2: Menu · Home · Exit)
     { id: uid('b'), label: 'Back', icon: 'corner-up-left', finish: 'charcoal', protocol: proto, carrierHz: freq, hexCode: code('00FF42BD', 'POST /keypress/Back'), role: 'back', section: 'utility' },
     { id: uid('b'), label: 'Info', icon: 'info', finish: 'charcoal', protocol: proto, carrierHz: freq, hexCode: code('00FF38C7', 'POST /keypress/Info'), role: 'info', section: 'utility' },
     { id: uid('b'), label: 'Mute', icon: 'volume-x', finish: 'charcoal', protocol: proto, carrierHz: freq, hexCode: code(mute, 'POST /keypress/VolumeMute'), role: 'mute', section: 'utility' },
     { id: uid('b'), label: 'Menu', icon: 'menu', finish: 'charcoal', protocol: proto, carrierHz: freq, hexCode: code(menu, 'POST /keypress/Menu'), role: 'menu', section: 'utility' },
+    { id: uid('b'), label: 'Home', icon: 'home', finish: 'slate', protocol: proto, carrierHz: freq, hexCode: code('00FF7887', 'POST /keypress/Home'), role: 'standard', section: 'utility' },
     { id: uid('b'), label: 'Exit', icon: 'x', finish: 'charcoal', protocol: proto, carrierHz: freq, hexCode: code('00FF4AB5', 'POST /keypress/Home'), role: 'exit', section: 'utility' },
   ];
 
-  // Clean 0-9 Numpad stored in 'numpad' section (opened cleanly via "123" drawer so main remote stays spacious!)
+  // Inline 0-9 Number Pad (rendered directly at the bottom of the remote, never in a modal)
   const numHex = [
     '00FF08F7', '00FF827D', '00FF48B7', '00FFC837', '00FF28D7',
     '00FFA857', '00FF629D', '00FFE817', '00FF18E7', '00FF906F',
@@ -199,13 +200,13 @@ export function generateTemplateButtons(
     { id: uid('b'), label: 'Play', icon: 'play', finish: 'slate', protocol: proto, carrierHz: freq, hexCode: code('00FF22DD', 'POST /keypress/Play'), role: 'standard', section: 'numpad' }
   );
 
-  // Extra media / decoder keys in 'custom' overflow drawer ("···")
+  // Inline Media & Extra Controls (rendered cleanly underneath the Number Pad, never in a modal)
   buttons.push(
-    { id: uid('b'), label: 'Home', icon: 'home', finish: 'slate', protocol: proto, carrierHz: freq, hexCode: code('00FF7887', 'POST /keypress/Home'), role: 'standard', section: 'custom' },
     { id: uid('b'), label: 'Subtitles', icon: 'subtitles', finish: 'charcoal', protocol: proto, carrierHz: freq, hexCode: code('00FF30CF', 'POST /keypress/Subtitle'), role: 'standard', section: 'custom' },
     { id: uid('b'), label: 'Audio', icon: 'speaker', finish: 'charcoal', protocol: proto, carrierHz: freq, hexCode: code('00FF708F', 'POST /keypress/Audio'), role: 'standard', section: 'custom' },
-    { id: uid('b'), label: 'Skip Back', icon: 'skip-back', finish: 'charcoal', protocol: proto, carrierHz: freq, hexCode: code('00FF10EF', 'POST /keypress/InstantReplay'), role: 'standard', section: 'custom' },
     { id: uid('b'), label: 'Pause', icon: 'pause', finish: 'charcoal', protocol: proto, carrierHz: freq, hexCode: code('00FF20DF', 'POST /keypress/Pause'), role: 'standard', section: 'custom' },
+    { id: uid('b'), label: 'Skip Back', icon: 'skip-back', finish: 'charcoal', protocol: proto, carrierHz: freq, hexCode: code('00FF10EF', 'POST /keypress/InstantReplay'), role: 'standard', section: 'custom' },
+    { id: uid('b'), label: 'Stop', icon: 'square', finish: 'charcoal', protocol: proto, carrierHz: freq, hexCode: code('00FF50AF', 'POST /keypress/Stop'), role: 'standard', section: 'custom' },
     { id: uid('b'), label: 'Skip Fwd', icon: 'skip-forward', finish: 'charcoal', protocol: proto, carrierHz: freq, hexCode: code('00FF30CF', 'POST /keypress/Fwd'), role: 'standard', section: 'custom' }
   );
 

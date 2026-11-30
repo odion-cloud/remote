@@ -1,5 +1,14 @@
 import { useState } from 'react';
-import { Copy, Check, Download, FileCode2, Database, Cpu, Layers } from 'lucide-react';
+import {
+  Copy,
+  Check,
+  Download,
+  FileCode2,
+  Database,
+  Cpu,
+  Layers,
+  Terminal,
+} from 'lucide-react';
 import { BlueprintFile, KOTLIN_BLUEPRINT_FILES } from '../data/kotlinBlueprint';
 
 export function BlueprintView() {
@@ -17,7 +26,44 @@ export function BlueprintView() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = file.filename;
+    a.download = file.filename.split('/').pop() || file.filename;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  /**
+   * Generates a real executable POSIX shell script that scaffolds the exact Android Studio
+   * project folder structure (`MonolithIR/`) ready to open and build an APK in Android Studio.
+   */
+  const handleDownloadAndroidProjectScript = () => {
+    const lines: string[] = [
+      '#!/usr/bin/env bash',
+      'set -euo pipefail',
+      'PROJECT_DIR="MonolithIR"',
+      'mkdir -p "$PROJECT_DIR"',
+      'cd "$PROJECT_DIR"',
+      '',
+    ];
+
+    KOTLIN_BLUEPRINT_FILES.forEach((f) => {
+      const dir = f.path.includes('/') ? f.path.slice(0, f.path.lastIndexOf('/')) : '';
+      if (dir) {
+        lines.push(`mkdir -p "${dir}"`);
+      }
+      lines.push(`cat <<'MONOLITH_EOF' > "${f.path}"`);
+      lines.push(f.code);
+      lines.push('MONOLITH_EOF');
+      lines.push('');
+    });
+
+    lines.push('echo "MonolithIR Android Studio project created in $(pwd)"');
+    lines.push('echo "Open this folder in Android Studio to build and install the APK."');
+
+    const blob = new Blob([lines.join('\n')], { type: 'text/x-shellscript;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'create-monolith-android-project.sh';
     a.click();
     URL.revokeObjectURL(url);
   };
@@ -39,56 +85,66 @@ export function BlueprintView() {
   const deliverables = [1, 2, 3, 4] as const;
 
   return (
-    <div className="max-w-[1440px] mx-auto px-4 sm:px-6 py-6 flex flex-col gap-6">
+    <div className="max-w-[1440px] mx-auto px-4 sm:px-6 py-6 pb-28 flex flex-col gap-6">
       {/* Header Row */}
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-[#2E323B] pb-5">
+      <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 border-b border-[#2E323B] pb-5">
         <div>
           <h1 className="text-xl sm:text-2xl font-semibold text-[#E6E8EC] tracking-tight">
-            Android Kotlin &amp; Jetpack Compose Technical Blueprint
+            Android Studio Kotlin &amp; Jetpack Compose Project
           </h1>
           <p className="text-sm text-[#8C92A0] mt-1">
-            Production-ready MVVM architecture, Room SQLite unlimited schema, ConsumerIrManager pulse engine, NsdManager/SSDP scanner, and tactile Compose UI.
+            Complete Gradle + Kotlin codebase with ConsumerIrManager (NEC, Samsung32, Sony, RC5/RC6, Pronto, Raw, 3.5mm Audio IR), Flipper-IRDB .ir parser, Roku ECP / Samsung Tizen WSS / LG webOS SSAP, Room SQLite, and inline Compose UI.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={handleDownloadAllBundle}
-          className="h-10 px-4 rounded-lg bg-[#1E2025] hover:bg-[#272A32] border border-[#FF9F1C] text-xs font-semibold text-[#FF9F1C] flex items-center gap-2 whitespace-nowrap shrink-0 transition-colors"
-        >
-          <Download className="w-4 h-4" />
-          <span>Download All Kotlin Files</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+          <button
+            type="button"
+            onClick={handleDownloadAndroidProjectScript}
+            className="h-10 px-4 rounded-xl bg-[#FF9F1C] hover:bg-[#FFB144] text-xs font-semibold text-[#121316] flex items-center gap-2 whitespace-nowrap transition-colors"
+          >
+            <Terminal className="w-4 h-4" />
+            <span>Export Android Studio Project (.sh)</span>
+          </button>
+          <button
+            type="button"
+            onClick={handleDownloadAllBundle}
+            className="h-10 px-4 rounded-xl bg-[#1E2025] hover:bg-[#272A32] border border-[#2E323B] hover:border-[#FF9F1C] text-xs font-semibold text-[#E6E8EC] flex items-center gap-2 whitespace-nowrap transition-colors"
+          >
+            <Download className="w-4 h-4" />
+            <span>All Source (.txt)</span>
+          </button>
+        </div>
       </div>
 
       {/* System Architecture Overview Strip */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         <div className="bg-[#121316] border border-[#2E323B] rounded-xl p-4 flex flex-col gap-2">
           <div className="flex items-center gap-2 text-xs font-semibold text-[#FF9F1C]">
-            <Layers className="w-4 h-4" />
-            <span>MVVM + Unidirectional StateFlow</span>
+            <Cpu className="w-4 h-4" />
+            <span>Real IR + Flipper-IRDB + 3.5mm Audio</span>
           </div>
           <p className="text-xs text-[#A3A9B5] leading-relaxed">
-            Compose UI observes <span className="font-mono text-[#E6E8EC]">StateFlow&lt;List&lt;RemoteWithButtons&gt;&gt;</span> directly from Room, while hardware pulses fire on <span className="font-mono text-[#E6E8EC]">Dispatchers.IO</span> via <span className="font-mono text-[#E6E8EC]">IrSignalEngine</span>.
+            <span className="font-mono text-[#E6E8EC]">IrSignalEngine.kt</span> clamps carrier Hz to the handset HAL, encodes true <span className="font-mono text-[#E6E8EC]">Samsung32 (4500/4500)</span>, NEC, SIRC, RC5/RC6, Pronto &amp; Raw, and imports real Flipper <span className="font-mono text-[#E6E8EC]">.ir</span> files.
+          </p>
+        </div>
+
+        <div className="bg-[#121316] border border-[#2E323B] rounded-xl p-4 flex flex-col gap-2">
+          <div className="flex items-center gap-2 text-xs font-semibold text-[#FF9F1C]">
+            <Layers className="w-4 h-4" />
+            <span>Real Smart TV LAN Clients</span>
+          </div>
+          <p className="text-xs text-[#A3A9B5] leading-relaxed">
+            <span className="font-mono text-[#E6E8EC]">SmartTvNetworkClient.kt</span> pairs <span className="font-mono text-[#E6E8EC]">NsdManager</span> + <span className="font-mono text-[#E6E8EC]">MulticastLock</span> SSDP with live Roku ECP HTTP, Samsung Tizen <span className="font-mono text-[#E6E8EC]">wss://:8002</span>, and LG webOS <span className="font-mono text-[#E6E8EC]">wss://:3001</span>.
           </p>
         </div>
 
         <div className="bg-[#121316] border border-[#2E323B] rounded-xl p-4 flex flex-col gap-2">
           <div className="flex items-center gap-2 text-xs font-semibold text-[#FF9F1C]">
             <Database className="w-4 h-4" />
-            <span>Room SQLite (Unlimited 1:N Schema)</span>
+            <span>Inline Compose UI &amp; Room SQLite</span>
           </div>
           <p className="text-xs text-[#A3A9B5] leading-relaxed">
-            <span className="font-mono text-[#E6E8EC]">remotes</span> (UUID PK, room_name, sort_order) relates 1:N with cascade delete to <span className="font-mono text-[#E6E8EC]">remote_buttons</span> (position_index, keycap finish, hex/Pronto/Wi-Fi payload).
-          </p>
-        </div>
-
-        <div className="bg-[#121316] border border-[#2E323B] rounded-xl p-4 flex flex-col gap-2">
-          <div className="flex items-center gap-2 text-xs font-semibold text-[#FF9F1C]">
-            <Cpu className="w-4 h-4" />
-            <span>Dual Hardware &amp; LAN Transport</span>
-          </div>
-          <p className="text-xs text-[#A3A9B5] leading-relaxed">
-            Manifest requests <span className="font-mono text-[#E6E8EC]">TRANSMIT_IR</span>, <span className="font-mono text-[#E6E8EC]">INTERNET</span>, <span className="font-mono text-[#E6E8EC]">ACCESS_NETWORK_STATE</span>, and <span className="font-mono text-[#E6E8EC]">CHANGE_WIFI_MULTICAST_STATE</span> with optional IR feature flag.
+            Unlimited 1:N remotes &amp; buttons in Room with <span className="font-mono text-[#E6E8EC]">RemoteControlScreen.kt</span> placing D-Pad, CH/VOL rockers, 0–9 Number Pad, and Extra/Custom keys cleanly inline with zero button modals.
           </p>
         </div>
       </div>
@@ -118,7 +174,11 @@ export function BlueprintView() {
                       }`}
                     >
                       <div className="flex items-center gap-2">
-                        <FileCode2 className={`w-3.5 h-3.5 shrink-0 ${active ? 'text-[#FF9F1C]' : 'text-[#8C92A0]'}`} />
+                        <FileCode2
+                          className={`w-3.5 h-3.5 shrink-0 ${
+                            active ? 'text-[#FF9F1C]' : 'text-[#8C92A0]'
+                          }`}
+                        />
                         <span className="text-xs font-mono font-medium truncate">
                           {file.filename}
                         </span>
